@@ -42,7 +42,19 @@ GET /api/public/stations
 
 `latest_reading` เป็น `null` ถ้าสถานียังไม่เคยส่งข้อมูล
 
-## 2. ข้อมูลย้อนหลังของสถานี
+## 2. ข้อมูลสถานีเดียว
+
+```
+GET /api/public/stations/{id}
+```
+
+ได้ข้อมูลรูปแบบเดียวกับแต่ละรายการในข้อ 1 อยู่ใน field `station` เช่น `GET /api/public/stations/TSL11`
+
+```json
+{ "ok": true, "generated_at": "2026-12-01T03:00:00.000Z", "station": { "id": "TSL11", "name": "TSL11", "latest_reading": { "...": "..." } } }
+```
+
+## 3. ข้อมูลย้อนหลังของสถานี
 
 ```
 GET /api/public/stations/{id}/readings?from=...&to=...&limit=...
@@ -53,11 +65,15 @@ GET /api/public/stations/{id}/readings?from=...&to=...&limit=...
 | `from` | 24 ชม. ก่อน `to` | เริ่มต้น (ISO 8601) |
 | `to` | เวลาปัจจุบัน | สิ้นสุด (ISO 8601) |
 | `limit` | 200 | จำนวนรายการ สูงสุด 1000 |
+| `format` | `json` | ใส่ `csv` เพื่อดาวน์โหลดเป็นไฟล์ CSV เปิดใน Excel ได้ |
 
 เรียงจากเก่าไปใหม่ ถ้าได้ครบ `limit` ให้เรียกต่อโดยตั้ง `from` เป็นเวลาของรายการสุดท้าย + 1 วินาที
 
 ```bash
 curl "https://<โดเมน>/api/public/stations/TSL11/readings?from=2026-11-01T00:00:00Z&to=2026-11-02T00:00:00Z"
+
+# ดาวน์โหลดเป็น CSV
+curl -o TSL11.csv "https://<โดเมน>/api/public/stations/TSL11/readings?from=2026-11-01T00:00:00Z&to=2026-11-02T00:00:00Z&format=csv"
 ```
 
 ```json
