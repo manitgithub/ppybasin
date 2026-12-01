@@ -34,3 +34,15 @@ export function parseRange(params: URLSearchParams, now = Date.now()) {
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) return { error: `limit ต้องเป็นจำนวนเต็ม 1–${MAX_LIMIT}` };
   return { from, to, limit };
 }
+
+const csvFields = ["recorded_at", "temperature", "humidity", "wind_speed", "wind_direction", "rainfall", "water_level", "battery_voltage"];
+
+/** Readings as CSV (UTF-8 with BOM so Excel shows Thai correctly). */
+export function toCsv(stationId: string, rows: Record<string, unknown>[]) {
+  const cell = (value: unknown) => {
+    const text = value === null || value === undefined ? "" : String(value);
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  const lines = rows.map((row) => [stationId, ...csvFields.map((field) => row[field])].map(cell).join(","));
+  return "\uFEFF" + ["station_id," + csvFields.join(","), ...lines].join("\r\n") + "\r\n";
+}
