@@ -10,7 +10,7 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync("src/lib/forecast/basin.ts
   const text = value.replace(' ', 'T');
   return Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(text) ? text : text + '+07:00');
 } }) });
-const { rainNumber, parseDailyForecast, activeForecastDays, parseTmdForecast, tmdSampler, FORECAST_BOUNDARY_HASH } = exports;
+const { rainNumber, parseDailyForecast, activeForecastDays, parseTmdForecast, parseTmdPointForecast, tmdSampler, FORECAST_BOUNDARY_HASH } = exports;
 for (const missing of [null, undefined, '', false, -999, -1, 'N/A', Infinity]) assert.equal(rainNumber(missing), null);
 assert.equal(rainNumber('0'), 0);
 const now = Date.parse('2026-10-24T22:00:00+07:00');
@@ -50,4 +50,16 @@ const sample = tmdSampler(tmd.frames[0].points);
 assert.ok(Math.abs(sample(99.85, 7.8) - 15) < 1e-9, 'Bilinear interpolation of grid centre');
 assert.equal(sample(99.7, 7.8), null, 'Never extrapolate outside the grid');
 assert.equal(tmdSampler(incomplete.points)(99.85, 7.8), null, 'Never interpolate across missing cell corners');
-console.log('PASS: province scope, 07:00 periods, zero/missing, expiry, issue/image times, area weighting, missing frames, boundary identity, bilinear cells and no extrapolation');
+const pointForecast = { sourceId: 'tmd-nwp', kind: 'hourly', fetchedAt: '2026-12-06T05:23:23.255956Z', forecast: { provinceNameTh: 'พัทลุง', queryPoint: { lat: 7.619135, lon: 100.072981 }, steps: [
+  { validAt: '2026-12-06T13:00:00+07:00', rainMm: 1.2, tempC: 29 },
+  { validAt: '2026-12-06T12:00:00+07:00', rainMm: 0, tempC: 30.33 },
+  { validAt: '2026-12-06T13:00:00+07:00', rainMm: 1.2, tempC: 29 },
+] } };
+const parsedPoint = parseTmdPointForecast(pointForecast);
+assert.equal(parsedPoint.steps.length, 2, 'Duplicate point forecast times are removed');
+assert.equal(parsedPoint.steps[0].time, '2026-12-06T12:00:00+07:00', 'Steps are sorted');
+assert.equal(parsedPoint.provinceNameTh, 'พัทลุง');
+assert.throws(() => parseTmdPointForecast({ ...pointForecast, forecast: { ...pointForecast.forecast, steps: [{ ...pointForecast.forecast.steps[0], rainMm: -1 }] } }));
+assert.throws(() => parseTmdPointForecast({ ...pointForecast, forecast: { ...pointForecast.forecast, steps: [{ ...pointForecast.forecast.steps[0], validAt: 'not-a-time' }] } }));
+assert.throws(() => parseTmdPointForecast({ ...pointForecast, forecast: { ...pointForecast.forecast, steps: undefined } }));
+console.log('PASS: province scope, 07:00 periods, zero/missing, expiry, issue/image times, area weighting, missing frames, boundary identity, bilinear cells, no extrapolation and strict TMD point forecasts');

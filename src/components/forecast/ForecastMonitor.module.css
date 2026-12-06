@@ -10,7 +10,7 @@
 .back { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-bottom: 8px; color: #17658a; }
 .refresh { display: flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px 14px; border: 1px solid #acc7d5; border-radius: 6px; background: #f8fbfc; color: #175b7d; font-weight: 650; }
 .sourceTabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-.sourceTabs button { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border: 1px solid #c6d9e3; border-radius: 8px; background: #f8fbfc; color: #486479; text-align: left; }
+.sourceTabs button { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 16px 20px; border: 1px solid #c6d9e3; border-radius: 8px; background: #f8fbfc; color: #486479; text-align: left; }
 .sourceTabs button[aria-pressed="true"] { border-color: #087e96; background: #e1f0f4; box-shadow: inset 0 0 0 1px #087e96; color: #125f61; }
 .sourceTabs svg { flex-shrink: 0; }
 .sourceTabs strong { display: block; font-size: 15px; font-weight: 700; }
@@ -53,6 +53,22 @@
 .legend > div { display: flex; flex-wrap: wrap; gap: 5px 12px; margin-top: 6px; }
 .legend span { display: flex; align-items: center; gap: 5px; }
 .legend i { display: inline-block; width: 16px; height: 12px; border: 1px solid #9cb9c5; }
+.pointSources { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.pointStats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 0 24px 20px; }
+.pointStats article { min-width: 0; padding: 14px; border: 1px solid #d2e0e6; border-radius: 7px; background: #f1f7f9; }
+.pointStats article > span { display: block; color: #557183; font-size: 11px; }
+.pointStats strong { display: block; margin-top: 6px; color: #125f61; font-size: 22px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.pointStats strong small { font-size: 11px; font-weight: 500; }
+.pointStats p { margin-top: 2px; color: #557183; font-size: 10px; }
+.pointStats .statText { font-size: 14px; }
+.chartScroll { overflow-x: auto; padding: 8px 24px 12px; overscroll-behavior-inline: contain; }
+.hourlyChart { display: flex; align-items: end; gap: 5px; min-height: 196px; min-width: max-content; padding: 4px 0 0; border-bottom: 1px solid #b9cdd6; }
+.hourBar { display: flex; width: 48px; height: 188px; flex-direction: column; align-items: center; justify-content: end; gap: 5px; color: #486479; font-size: 9px; font-variant-numeric: tabular-nums; }
+.hourBar strong { min-height: 13px; font-size: 10px; }
+.barTrack { display: flex; width: 28px; height: 122px; align-items: end; overflow: hidden; border-radius: 3px 3px 0 0; background: #e9f0f3; }
+.barTrack i { display: block; width: 100%; min-height: 2px; border: 1px solid #86aebb; border-bottom: 0; border-radius: 3px 3px 0 0; }
+.hourBar small { height: 27px; text-align: center; white-space: nowrap; }
+.pointReceived { padding: 0 24px 16px; color: #557183; font-size: 11px; }
 .hatch { background: repeating-linear-gradient(135deg, #e1e8ec, #e1e8ec 3px, #8298a4 3px, #8298a4 5px); }
 .pointToggle { display: flex; align-items: center; gap: 7px; min-height: 44px; color: #486479; font-size: 11px; }
 .pointToggle input { accent-color: #087e96; }
@@ -80,6 +96,8 @@
   .root { padding: 16px 12px; } .pageHeader { align-items: start; margin-bottom: 16px; } .pageHeader p { font-size: 11px; } .pageHeader .eyebrow { font-size: 10px; } .refresh { font-size: 11px; padding-inline: 9px; }
   .sourceTabs { gap: 8px; } .sourceTabs button { flex-direction: column; align-items: start; padding: 12px; gap: 8px; } .sourceTabs strong { font-size: 12px; } .sourceTabs small { font-size: 10px; }
   .received { font-size: 10px; } .sectionHeader { padding: 16px; gap: 4px; } .sectionHeader h2 { font-size: 21px; }
+  .pointStats { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 16px 16px; gap: 8px; } .pointStats article { padding: 10px; } .pointStats strong { font-size: 18px; } .pointStats .statText { font-size: 13px; }
+  .chartScroll { padding-inline: 16px; } .pointReceived { padding-inline: 16px; }
   .quality { padding: 16px; } .details summary { padding-inline: 16px; } .tableWrap th, .tableWrap td { padding-inline: 16px; } .panel > .notice { margin-inline: 16px; }
   .timeControls { padding-inline: 16px; } .timeControls label { margin-left: 0; } .timeControls .frameSelect { width: 100%; margin-left: 0; } .frameSelect select { flex: 1; } .scrubber { padding-inline: 16px; }
   .mapLayout { padding: 8px 16px 16px; gap: 12px; } .map { height: 300px; } .mapStats dl { grid-template-columns: 1fr; gap: 0; } .mapStats dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; } .mapStats dd { white-space: nowrap; }

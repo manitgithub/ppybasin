@@ -4,6 +4,7 @@ export const FORECAST_REFERENCE = "https://pa-phayom-station-map.dpakorn75.chatg
 export const DAILY_FORECAST_API = "https://api-v3.thaiwater.net/api/v1/thaiwater30/provinces/wrfrom_rainforcase7d?province_code=93";
 export const DAILY_FORECAST_SOURCE = "https://phatthalung.thaiwater.net/forecast/rainfall";
 export const TMD_FORECAST_SOURCE = "https://data.tmd.go.th/nwpapi/doc/apidoc/forecast_area.html";
+export const TMD_POINT_API = "https://hydro.horusai.pro/api/v1/areas/phatthalung/forecast/tmd-nwp?kind=hourly";
 export const FORECAST_BOUNDARY_HASH = "dcd87248d83be02fbadf56fe786d2886c3f4d948fb93b13f92e7a333c5a05ca0";
 const DAY = 86400000;
 export const forecastColors = [
@@ -17,7 +18,8 @@ export type DailyForecast = { rows: DailyRainForecast[]; fetchedAt: string; medi
 export type TmdPoint = { lat: number; lon: number; rain: number | null; areaKm2: number };
 export type TmdFrame = { time: string; requestedTime: string; fetchedAt: string | null; missing: boolean; meanMm: number | null; maxMm: number | null; coverage: number; points: TmdPoint[] };
 export type TmdForecast = { frames: TmdFrame[]; createdAt: string | null; modelRunVerified: boolean; issuedAt: string | null };
-export type BasinForecast = { checkedAt: string; daily: DailyForecast | null; tmd: TmdForecast | null; errors: { daily?: string; tmd?: string } };
+export type TmdPointForecast = { provinceNameTh: string; lat: number; lon: number; fetchedAt: string; steps: { time: string; rainMm: number | null; tempC: number | null }[] };
+export type BasinForecast = { checkedAt: string; daily: DailyForecast | null; tmd: TmdForecast | null; tmdPoint: TmdPointForecast | null; errors: { daily?: string; tmd?: string } };
 
 function record(value: unknown): Record<string, unknown> { return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}; }
 export function rainNumber(value: unknown): number | null {
@@ -26,6 +28,26 @@ export function rainNumber(value: unknown): number | null {
   return Number.isFinite(number) && number >= 0 && number < 10000 ? number : null;
 }
 function dateText(value: unknown): string | null { return typeof value === "string" && Number.isFinite(waterTime(value)) ? value : null; }
+
+export function parseTmdPointForecast(input: unknown): TmdPointForecast {
+  const payload = record(input), forecast = record(payload.forecast), point = record(forecast.queryPoint);
+  const validIso = (value: unknown): value is string => {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) || !Number.isFinite(waterTime(value))) return false;
+    const [year, month, day] = value.slice(0, 10).split("-").map(Number);
+    const calendar = new Date(Date.UTC(year, month - 1, day));
+    return calendar.getUTCFullYear() === year && calendar.getUTCMonth() === month - 1 && calendar.getUTCDate() === day;
+  };
+  const lat = point.lat, lon = point.lon;
+  if (payload.sourceId !== "tmd-nwp" || payload.kind !== "hourly" || !validIso(payload.fetchedAt) || typeof forecast.provinceNameTh !== "string" || !forecast.provinceNameTh.trim() || typeof lat !== "number" || !Number.isFinite(lat) || lat < 5 || lat > 9 || typeof lon !== "number" || !Number.isFinite(lon) || lon < 98 || lon > 102 || !Array.isArray(forecast.steps) || forecast.steps.length < 1 || forecast.steps.length > 240) throw new Error("TMD point forecast schema changed");
+  const unique = new Map<number, TmdPointForecast["steps"][number]>();
+  for (const value of forecast.steps) {
+    const step = record(value);
+    if (!validIso(step.validAt) || !(step.rainMm === null || typeof step.rainMm === "number" && Number.isFinite(step.rainMm) && step.rainMm >= 0) || !(step.tempC === null || typeof step.tempC === "number" && Number.isFinite(step.tempC))) throw new Error("Invalid TMD point forecast step");
+    const time = waterTime(step.validAt);
+    if (!unique.has(time)) unique.set(time, { time: step.validAt, rainMm: step.rainMm as number | null, tempC: step.tempC as number | null });
+  }
+  return { provinceNameTh: forecast.provinceNameTh, lat, lon, fetchedAt: payload.fetchedAt, steps: [...unique.entries()].sort(([a], [b]) => a - b).map(([, step]) => step) };
+}
 
 export function parseDailyForecast(input: unknown, now = Date.now()): DailyForecast {
   const data = record(input);
