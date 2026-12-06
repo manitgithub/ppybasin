@@ -62,4 +62,26 @@ assert.equal(parsedPoint.provinceNameTh, 'พัทลุง');
 assert.throws(() => parseTmdPointForecast({ ...pointForecast, forecast: { ...pointForecast.forecast, steps: [{ ...pointForecast.forecast.steps[0], rainMm: -1 }] } }));
 assert.throws(() => parseTmdPointForecast({ ...pointForecast, forecast: { ...pointForecast.forecast, steps: [{ ...pointForecast.forecast.steps[0], validAt: 'not-a-time' }] } }));
 assert.throws(() => parseTmdPointForecast({ ...pointForecast, forecast: { ...pointForecast.forecast, steps: undefined } }));
-console.log('PASS: province scope, 07:00 periods, zero/missing, expiry, issue/image times, area weighting, missing frames, boundary identity, bilinear cells, no extrapolation and strict TMD point forecasts');
+const directExports = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync("src/lib/forecast/tmd-direct.ts", "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: directExports, require: name => name === "server-only" ? {} : name === "./basin" ? { rainNumber } : name === "./data/tmd-basin-grid.json" ? {} : {} , process: { env: {} }, console });
+const buildTmdFrames = directExports.buildTmdFrames;
+const directGrid = { domain: 2, boundary: { area_km2_equal_area: 4 }, points: [
+  { lat: 7.75, lon: 99.8, areaKm2: 1 }, { lat: 7.75, lon: 99.9, areaKm2: 3 },
+  { lat: 7.85, lon: 99.8, areaKm2: 0 }, { lat: 7.85, lon: 99.9, areaKm2: 0 },
+] };
+const directResponses = [10, 0, 20, 30].map((rain, i) => ({ WeatherForecasts: [{ location: directGrid.points[i], forecasts: [
+  { time: "2026-10-24T20:00:00+07:00", data: { rain } }, { time: "2026-10-24T19:00:00+07:00", data: { rain } },
+] }] }));
+const directForecast = buildTmdFrames(directResponses, directGrid, "2026-10-24T12:00:00.000Z");
+assert.equal(directForecast.frames.length, 2);
+assert.equal(directForecast.frames[0].time, "2026-10-24T19:00:00+07:00", "Direct API frames are sorted by time");
+assert.equal(directForecast.frames[0].meanMm, 7.5, "Direct mean is area weighted");
+assert.equal(directForecast.frames[0].points.length, 4);
+const lowCoverage = buildTmdFrames(directResponses.map((response, i) => i === 1 ? { WeatherForecasts: [{ location: directGrid.points[i], forecasts: [{ time: "2026-10-24T19:00:00+07:00", data: { rain: null } }] }] } : response), directGrid, "2026-10-24T12:00:00.000Z");
+assert.equal(lowCoverage.frames.find(item => item.time.includes("19:00" )).meanMm, null, "Coverage below threshold has no basin mean");
+const mismatched = directResponses.map((response, i) => i === 0 ? { WeatherForecasts: [{ location: { lat: 8.4, lon: 100.4 }, forecasts: response.WeatherForecasts[0].forecasts }] } : response);
+const mismatchForecast = buildTmdFrames(mismatched, directGrid, "2026-10-24T12:00:00.000Z");
+assert.equal(mismatchForecast.frames[0].points[0].rain, null, "A snapped-location mismatch leaves that grid point missing");
+console.log('PASS: province scope, 07:00 periods, zero/missing, expiry, issue/image times, area weighting, missing frames, boundary identity, bilinear cells, no extrapolation, strict point forecasts, direct TMD frame construction and ordering');
