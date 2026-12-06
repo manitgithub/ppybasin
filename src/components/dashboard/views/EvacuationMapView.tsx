@@ -3,6 +3,8 @@
 import { isBasinMapShelter } from "@/lib/shelter-map";
 
 import { DataSources } from "@/components/DataSource";
+import RoadClosureLayer from "@/components/public/RoadClosureLayer";
+import CitizenReportLayer from "@/components/public/CitizenReportLayer";
 
 import L from "leaflet";
 import {
@@ -24,6 +26,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Circle,
+  GeoJSON,
   MapContainer,
   Marker,
   Polyline,
@@ -105,6 +108,28 @@ const userIcon = L.divIcon({
   iconAnchor: [11, 11],
 });
 
+// Same basin outline and opening view as the home map.
+const paPhayomBounds: [[number, number], [number, number]] = [[7.72, 99.82], [7.89, 100.23]];
+
+function BasinOutline() {
+  const map = useMap();
+  const [boundary, setBoundary] = useState<GeoJSON.GeoJsonObject | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    map.fitBounds(paPhayomBounds, { animate: false, padding: [32, 32] });
+    fetch("/boundaries/pa-phayom-basin.geojson", { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: GeoJSON.GeoJsonObject | null) => {
+        if (!data || controller.signal.aborted) return;
+        setBoundary(data);
+        map.fitBounds(L.geoJSON(data).getBounds(), { animate: false, padding: [32, 32] });
+      })
+      .catch(() => { /* keep the fallback bounds */ });
+    return () => controller.abort();
+  }, [map]);
+  return boundary ? <GeoJSON data={boundary} interactive={false} style={{ color: "#1267b9", weight: 2, dashArray: "6 4", fillOpacity: 0.03 }} /> : null;
+}
+
 function MapViewport({ route, userPosition, shelter }: { route: RouteResult | null; userPosition: Coordinate | null; shelter: Shelter | null }) {
   const map = useMap();
 
@@ -178,9 +203,24 @@ export default function EvacuationMapView({ data, currentUser }: EvacuationMapVi
 
   const canManageAlerts = currentUser.role === "admin" || currentUser.permissions.includes("alerts:manage");
   const canApproveAlerts = currentUser.role === "admin";
+  // Same live shelter registry as the home map (/api/shelters); the dashboard snapshot is only the first paint.
+  const [liveShelters, setLiveShelters] = useState<Shelter[] | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const response = await fetch("/api/shelters", { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
+        const payload = await response.json() as { ok?: boolean; shelters?: Shelter[] };
+        if (response.ok && payload.ok && Array.isArray(payload.shelters) && !controller.signal.aborted) setLiveShelters(payload.shelters);
+      } catch { /* keep the last loaded list */ }
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 60_000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, []);
   const shelters = useMemo(
-    () => data.shelters.filter((shelter) => isBasinMapShelter(shelter) && Number.isFinite(shelter.lat) && Number.isFinite(shelter.lng)),
-    [data.shelters],
+    () => (liveShelters ?? data.shelters).filter((shelter) => isBasinMapShelter(shelter) && Number.isFinite(shelter.lat) && Number.isFinite(shelter.lng)),
+    [liveShelters, data.shelters],
   );
   const availableShelters = useMemo(() => shelters.filter((shelter) => shelter.status === "open"), [shelters]);
   const selectedShelter = shelters.find((shelter) => shelter.id === selectedShelterId) ?? null;
@@ -290,12 +330,20 @@ export default function EvacuationMapView({ data, currentUser }: EvacuationMapVi
         }),
       });
       const payload = await response.json() as {
+        error?: string;
         route?: { distance: number; duration: number; geometry: { coordinates: [number, number][] } };
         avoidsFlood?: boolean;
         detourApplied?: boolean;
         safeAlternatives?: number;
         alternativesChecked?: number;
       };
+      if (response.status === 409) {
+        // Every candidate route crosses a road closed by volunteers.
+        setRoute(null);
+        setRouteState("error");
+        setRouteMessage(payload.error ?? "ไม่พบเส้นทางที่หลีกเลี่ยงช่วงถนนปิดได้ กรุณาเลือกปลายทางอื่น");
+        return;
+      }
       if (!response.ok || !payload.route) throw new Error("route unavailable");
       if (!payload.avoidsFlood) {
         setRoute(null);
@@ -313,7 +361,7 @@ export default function EvacuationMapView({ data, currentUser }: EvacuationMapVi
         alternativesChecked: payload.alternativesChecked ?? 1,
       });
       setRouteState("idle");
-      setRouteMessage(payload.detourApplied ? "แนะนำเส้นทางปลอดภัยที่ถึงเร็วที่สุด โดยไม่ผ่านพื้นที่น้ำท่วม" : "นี่คือเส้นทางปลอดภัยที่ถึงเร็วที่สุด");
+      setRouteMessage(payload.detourApplied ? "แนะนำเส้นทางปลอดภัยที่ถึงเร็วที่สุด โดยไม่ผ่านพื้นที่น้ำท่วมและถนนที่ปิด" : "นี่คือเส้นทางปลอดภัยที่ถึงเร็วที่สุด ไม่ผ่านถนนที่ปิด");
     } catch {
       setRouteState("error");
       setRouteMessage("บริการคำนวณเส้นทางไม่พร้อมใช้งาน กรุณาลองใหม่อีกครั้ง");
@@ -381,6 +429,7 @@ export default function EvacuationMapView({ data, currentUser }: EvacuationMapVi
       <MapContainer center={mapCenter} zoom={13} minZoom={9} maxZoom={18} zoomControl={false} scrollWheelZoom className={`z-0 h-full w-full ${placingStart || placingAlert ? "cursor-crosshair" : ""}`}>
         <TileLayer attribution="Tiles &copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <ZoomControl position="bottomright" />
+        <BasinOutline />
         <MapViewport route={route} userPosition={userPosition} shelter={selectedShelter} />
         <AlertLocationPicker
           enabled={placingAlert}
@@ -407,6 +456,9 @@ export default function EvacuationMapView({ data, currentUser }: EvacuationMapVi
             <Popup><strong>{alert.title}</strong><br />{alert.areaName}<br />{alert.message}</Popup>
           </Circle>
         ))}
+
+        <RoadClosureLayer />
+        <CitizenReportLayer />
 
         {shelters.map((shelter) => (
           <Marker
@@ -587,7 +639,7 @@ export default function EvacuationMapView({ data, currentUser }: EvacuationMapVi
         </div>
       </aside>
     </section>
-      <DataSources sources={[{ label: "ทะเบียนศูนย์อพยพในระบบ", url: "/api/dashboard" }, { label: "ประกาศน้ำท่วมที่เจ้าหน้าที่บันทึกและอนุมัติในระบบ", url: "/api/flood-alerts" }, { label: "เส้นทางคำนวณโดย OSRM · ข้อมูลแผนที่ OpenStreetMap", url: "https://router.project-osrm.org" }, { label: "แผนที่ฐาน · OpenStreetMap contributors", url: "https://www.openstreetmap.org/copyright" }]} />
+      <DataSources sources={[{ label: "ทะเบียนศูนย์อพยพในระบบ", url: "/api/shelters" }, { label: "ถนนที่ปิดซึ่งอาสาสมัครรายงาน", url: "/api/road-closures" }, { label: "ประกาศน้ำท่วมที่เจ้าหน้าที่บันทึกและอนุมัติในระบบ", url: "/api/flood-alerts" }, { label: "เส้นทางคำนวณโดย OSRM · ข้อมูลแผนที่ OpenStreetMap", url: "https://router.project-osrm.org" }, { label: "แผนที่ฐาน · OpenStreetMap contributors", url: "https://www.openstreetmap.org/copyright" }]} />
     </>
   );
 }
