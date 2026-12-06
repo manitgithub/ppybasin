@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { Ban, Plus, RefreshCw } from "lucide-react";
 import type { AppUser } from "@/lib/auth";
@@ -9,6 +9,8 @@ import type { ReportLocation } from "./ReportLocationPicker";
 import styles from "@/components/dashboard/views/ReportsWorkspace.module.css";
 const Picker = dynamic(() => import("./RoadSegmentPicker"), { ssr: false, loading: () => <div className="citizen-map-loading">กำลังโหลดแผนที่…</div> });
 const timeFormat = (value: string) => new Date(value).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" });
+const tambonKey = (tambon: string | null, district: string | null) => tambon === null ? "__unknown__" : `${tambon}|${district ?? ""}`;
+const TAMBON_STORAGE_KEY = "ppybasin:road-closures-tambon";
 
 export default function RoadClosureManager({ user, onCount }: { user: AppUser; onCount?: (count: number) => void }) {
   const [a, setA] = useState<ReportLocation | null>(null);
@@ -19,6 +21,9 @@ export default function RoadClosureManager({ user, onCount }: { user: AppUser; o
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const [tambonFilter, setTambonFilter] = useState("all");
+  const [filterReady, setFilterReady] = useState(false);
+  useEffect(() => { const timer = setTimeout(() => { setTambonFilter(localStorage.getItem(TAMBON_STORAGE_KEY) ?? "all"); setFilterReady(true); }, 0); return () => clearTimeout(timer); }, []);
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -29,6 +34,23 @@ export default function RoadClosureManager({ user, onCount }: { user: AppUser; o
     } finally { setLoading(false); }
   }, [onCount]);
   const allowed = canManageRoads(user);
+  const tambonOptions = useMemo(() => {
+    const groups = new Map<string, { tambon: string | null; district: string | null; count: number }>();
+    for (const closure of closures) {
+      const key = tambonKey(closure.tambon, closure.district);
+      const group = groups.get(key);
+      if (group) group.count += 1;
+      else groups.set(key, { tambon: closure.tambon, district: closure.district, count: 1 });
+    }
+    return [...groups.entries()].sort((a, b) => {
+      if (a[1].tambon === null) return b[1].tambon === null ? 0 : 1;
+      if (b[1].tambon === null) return -1;
+      return a[1].tambon.localeCompare(b[1].tambon, "th") || (a[1].district ?? "").localeCompare(b[1].district ?? "", "th");
+    });
+  }, [closures]);
+  const effectiveTambonFilter = !loading && tambonFilter !== "all" && !tambonOptions.some(([key]) => key === tambonFilter) ? "all" : tambonFilter;
+  useEffect(() => { if (filterReady) localStorage.setItem(TAMBON_STORAGE_KEY, effectiveTambonFilter); }, [filterReady, effectiveTambonFilter]);
+  const visibleClosures = useMemo(() => closures.filter((closure) => effectiveTambonFilter === "all" || tambonKey(closure.tambon, closure.district) === effectiveTambonFilter), [closures, effectiveTambonFilter]);
   useEffect(() => {
     if (!allowed) return;
     const timer = setTimeout(() => void load().catch(e => setError(e.message)), 0);
@@ -57,6 +79,7 @@ export default function RoadClosureManager({ user, onCount }: { user: AppUser; o
     </div>
     {error && <p className={styles.error} role="alert">{error}</p>}
     {message && <p className={styles.notice} role="status">{message}</p>}
+    <label className={styles.tambonFilter}><span>ตำบล</span><select className={styles.select} value={effectiveTambonFilter} onChange={(e) => setTambonFilter(e.target.value)}><option value="all">ทุกตำบล</option>{tambonOptions.map(([key, option]) => <option key={key} value={key}>{option.tambon === null ? `ไม่ระบุตำบล (${option.count})` : `ตำบล ${option.tambon} (อ.${option.district}) (${option.count})`}</option>)}</select></label>
 
     {formOpen && <form className={styles.closureForm} onSubmit={e => {
       e.preventDefault();
@@ -77,10 +100,12 @@ export default function RoadClosureManager({ user, onCount }: { user: AppUser; o
 
     {loading && !closures.length ? <p role="status">กำลังโหลดข้อมูลถนน…</p>
       : !closures.length ? <div className={styles.empty}><h3>ไม่มีถนนที่ปิดอยู่</h3><p>กด “แจ้งปิดถนนใหม่” เมื่อพบช่วงถนนที่รถผ่านไม่ได้</p></div>
-      : <div className={styles.closureList}>{closures.map(c => <article className={styles.closure} key={c.id}>
+      : !visibleClosures.length ? <div className={styles.empty}><h3>ไม่มีรายการในตำบลนี้</h3></div>
+      : <div className={styles.closureList}>{visibleClosures.map(c => <article className={styles.closure} key={c.id}>
         <div style={{ minWidth: 0, flex: "1 1 260px" }}>
           <span className={`${styles.badge} ${styles["status-rejected"]}`}><Ban size={14} aria-hidden />ปิดถนน</span>
           <h3 style={{ marginTop: 6 }}>{c.name}</h3>
+          <p className={styles.tambonName}>{c.tambon && c.district ? `ต.${c.tambon} อ.${c.district}` : "ไม่ระบุตำบล"}</p>
           <p>{c.description}</p>
           <p>บันทึกเมื่อ {timeFormat(c.createdAt)} · A {c.aLat.toFixed(4)}, {c.aLng.toFixed(4)} → B {c.bLat.toFixed(4)}, {c.bLng.toFixed(4)}</p>
         </div>

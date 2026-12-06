@@ -18,6 +18,8 @@ const actionLabels: Record<Status, string> = { pending: "", verified: "ยืน
 const statusIcons: Record<Status, typeof Clock3> = { pending: Clock3, verified: CheckCircle2, in_progress: Handshake, resolved: CheckCircle2, rejected: XCircle };
 
 const timeFormat = (value: string) => new Date(value).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" });
+const tambonKey = (tambon: string | null, district: string | null) => tambon === null ? "__unknown__" : `${tambon}|${district ?? ""}`;
+const TAMBON_STORAGE_KEY = "ppybasin:staff-reports-tambon";
 
 export default function StaffReportBoard({ user }: { user: AppUser }) {
   const [reports, setReports] = useState<CitizenReport[]>([]);
@@ -30,6 +32,9 @@ export default function StaffReportBoard({ user }: { user: AppUser }) {
   const [query, setQuery] = useState("");
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
   const [clock, setClock] = useState<number | null>(null);
+  const [tambonFilter, setTambonFilter] = useState("all");
+  const [filterReady, setFilterReady] = useState(false);
+  useEffect(() => { const timer = setTimeout(() => { setTambonFilter(localStorage.getItem(TAMBON_STORAGE_KEY) ?? "all"); setFilterReady(true); }, 0); return () => clearTimeout(timer); }, []);
   useEffect(() => { const tick = () => setClock(Date.now()); const first = setTimeout(tick, 0); const timer = setInterval(tick, 30_000); return () => { clearTimeout(first); clearInterval(timer); }; }, []);
   const manage = canManageReports(user);
   const claim = canClaimReports(user);
@@ -62,14 +67,32 @@ export default function StaffReportBoard({ user }: { user: AppUser }) {
     return result;
   }, [reports]);
 
+  const tambonOptions = useMemo(() => {
+    const groups = new Map<string, { tambon: string | null; district: string | null; count: number }>();
+    for (const report of reports) {
+      const key = tambonKey(report.tambon, report.district);
+      const group = groups.get(key);
+      if (group) group.count += 1;
+      else groups.set(key, { tambon: report.tambon, district: report.district, count: 1 });
+    }
+    return [...groups.entries()].sort((a, b) => {
+      if (a[1].tambon === null) return b[1].tambon === null ? 0 : 1;
+      if (b[1].tambon === null) return -1;
+      return a[1].tambon.localeCompare(b[1].tambon, "th") || (a[1].district ?? "").localeCompare(b[1].district ?? "", "th");
+    });
+  }, [reports]);
+  const effectiveTambonFilter = loadedAt && tambonFilter !== "all" && !tambonOptions.some(([key]) => key === tambonFilter) ? "all" : tambonFilter;
+  useEffect(() => { if (filterReady) localStorage.setItem(TAMBON_STORAGE_KEY, effectiveTambonFilter); }, [filterReady, effectiveTambonFilter]);
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return reports
       .filter((r) => statusFilter === "all" || (statusFilter === "active" ? ACTIVE.includes(r.status) : r.status === statusFilter))
       .filter((r) => kindFilter === "all" || r.kind === kindFilter)
+      .filter((r) => effectiveTambonFilter === "all" || tambonKey(r.tambon, r.district) === effectiveTambonFilter)
       .filter((r) => !q || [r.place, r.description, r.contactName, r.contactPhone, r.id].some((v) => v?.toLowerCase().includes(q)))
       .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || Number(b.kind === "help") - Number(a.kind === "help") || b.createdAt.localeCompare(a.createdAt));
-  }, [reports, statusFilter, kindFilter, query]);
+  }, [reports, statusFilter, kindFilter, query, effectiveTambonFilter]);
 
   const chips: { id: StatusFilter; label: string }[] = [
     { id: "active", label: "ต้องดำเนินการ" },
@@ -95,13 +118,14 @@ export default function StaffReportBoard({ user }: { user: AppUser }) {
       <label className={styles.search}><span className="sr-only">ค้นหารายงาน</span><Search size={18} aria-hidden /><input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ค้นหาสถานที่ รายละเอียด ชื่อ หรือเบอร์โทร" /></label>
       <label><span className="sr-only">ประเภทรายงาน</span><select className={styles.select} value={kindFilter} onChange={(e) => setKindFilter(e.target.value as KindFilter)} style={{ width: "100%" }}><option value="all">ทุกประเภท</option>{Object.entries(reportKinds).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
     </div>
+    <label className={styles.tambonFilter}><span>ตำบล</span><select className={styles.select} value={effectiveTambonFilter} onChange={(e) => setTambonFilter(e.target.value)}><option value="all">ทุกตำบล</option>{tambonOptions.map(([key, option]) => <option key={key} value={key}>{option.tambon === null ? `ไม่ระบุตำบล (${option.count})` : `ตำบล ${option.tambon} (อ.${option.district}) (${option.count})`}</option>)}</select></label>
 
     {error && <p className={styles.error} role="alert">{error}</p>}
     {notice && <p className={styles.notice} role="status">{notice}</p>}
 
     {loading && !reports.length ? <p role="status">กำลังโหลดรายงาน…</p>
       : !reports.length && !error ? <div className={styles.empty}><h3>ยังไม่มีรายงานจากประชาชน</h3><p>รายงานใหม่จะแสดงที่นี่ กด “โหลดใหม่” เพื่อตรวจสอบอีกครั้ง</p></div>
-      : !visible.length ? <div className={styles.empty}><h3>ไม่พบรายงานตามตัวกรองนี้</h3><p>ลองเลือก “ทั้งหมด” หรือล้างคำค้นหา</p></div>
+      : !visible.length ? <div className={styles.empty}><h3>{effectiveTambonFilter !== "all" ? "ไม่มีรายการในตำบลนี้" : "ไม่พบรายงานตามตัวกรองนี้"}</h3><p>ลองเลือก “ทั้งหมด” หรือล้างคำค้นหา</p></div>
       : <>
         <p className={styles.resultCount}>แสดง {visible.length} จาก {reports.length} รายการ · เรียงจากรอตรวจสอบ และเคสขอความช่วยเหลือก่อน</p>
         <div className={styles.list}>{visible.map((r) => <ReportCard key={r.id} report={r} user={user} manage={manage} claim={claim} busy={busy} now={now} onUpdate={update} />)}</div>
@@ -143,6 +167,7 @@ function ReportCard({ report: r, user, manage, claim, busy, now, onUpdate }: {
     </div>
 
     <h3 className={styles.place}>{r.place}</h3>
+    <p className={styles.tambonName}>{r.tambon && r.district ? `ต.${r.tambon} อ.${r.district}` : "ไม่ระบุตำบล"}</p>
 
     <dl className={styles.facts}>
       <div><dt>พบเหตุ</dt><dd>{timeFormat(r.observedAt)}</dd></div>

@@ -21,6 +21,8 @@ export type CitizenReport = {
   place: string;
   latitude: number | null;
   longitude: number | null;
+  tambon: string | null;
+  district: string | null;
   observedAt: string;
   passability: keyof typeof passabilityLabels;
   waterDepth: keyof typeof waterDepthLabels;

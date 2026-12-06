@@ -10,7 +10,11 @@ export async function GET() {
   if (!db) return fail("ระบบข้อมูลปิดถนนยังไม่พร้อม", 503);
   try {
     const result = await db.query(`${roadClosureSelect} order by created_at desc`);
-    return Response.json({ ok: true, closures: result.rows }, { headers: { "Cache-Control": "no-store" } });
+    const closures = result.rows.length ? await (async () => {
+      const { findTambon } = await import("@/lib/tambon");
+      return result.rows.map((closure) => ({ ...closure, ...(findTambon(closure.aLat, closure.aLng) ?? findTambon(closure.bLat, closure.bLng) ?? { tambon: null, district: null }) }));
+    })() : result.rows;
+    return Response.json({ ok: true, closures }, { headers: { "Cache-Control": "no-store" } });
   } catch { return fail("โหลดข้อมูลปิดถนนไม่สำเร็จ", 503); }
 }
 async function mutate(request: Request, reopen: boolean) {

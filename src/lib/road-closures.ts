@@ -2,6 +2,8 @@ export type RoadClosure = {
   id: string; name: string; description: string;
   aLat: number; aLng: number; bLat: number; bLng: number;
   createdAt: string;
+  tambon: string | null;
+  district: string | null;
 };
 export const roadClosureSelect = `select id, name, description, a_lat as "aLat", a_lng as "aLng", b_lat as "bLat", b_lng as "bLng", created_at as "createdAt" from public.road_closures where reopened_at is null`;
 export function validateRoadClosure(body: unknown) {

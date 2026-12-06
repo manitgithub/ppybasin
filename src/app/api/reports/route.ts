@@ -14,7 +14,11 @@ export async function GET() {
   if (!db) return fail("ระบบรับรายงานยังไม่พร้อมใช้งาน", 503);
   try {
     const result = await db.query(`${reportSelect} where ($1::boolean or r.reporter_id = $2::uuid or ($3::boolean and r.kind = 'help' and (r.status in ('pending','verified') or r.assigned_to = $2::uuid))) order by r.created_at desc limit 100`, [canManageReports(user), isUuid(user.id) ? user.id : null, canClaimReports(user)]);
-    return Response.json({ ok: true, reports: result.rows }, { headers: { "Cache-Control": "private, no-store" } });
+    const reports = result.rows.length ? await (async () => {
+      const { findTambon } = await import("@/lib/tambon");
+      return result.rows.map((report) => ({ ...report, ...(findTambon(report.latitude, report.longitude) ?? { tambon: null, district: null }) }));
+    })() : result.rows;
+    return Response.json({ ok: true, reports }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Unable to load citizen reports", error);
     return fail("โหลดรายงานไม่สำเร็จ กรุณาลองอีกครั้ง", 503);

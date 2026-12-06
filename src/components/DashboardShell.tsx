@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { ChevronDown, CircleUser, Clock3, LogOut, Menu, Waves } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AppUser } from "@/lib/auth";
 import type { DashboardPayload } from "@/lib/dashboard-data";
 import { navItems } from "@/components/dashboard/nav";
@@ -124,6 +124,24 @@ export default function DashboardShell({ initialData, initialUser }: DashboardSh
   const [data, setData] = useState(initialData);
   const [currentUser] = useState(initialUser);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const closeOnOutside = (event: PointerEvent) => {
+      if (!userMenuRef.current?.contains(event.target as Node)) setUserMenuOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setUserMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [userMenuOpen]);
   const [currentDateTime, setCurrentDateTime] = useState<Date | null>(null);
   const [activeView, setActiveView] = useState<ViewId>(() => {
     return initialUser ? firstAllowedView(initialUser, navItems.map((item) => item.id)) : "dashboard";
@@ -304,13 +322,43 @@ export default function DashboardShell({ initialData, initialUser }: DashboardSh
                 <span className="mt-1 block text-xs font-bold text-white/80">{currentDateText}</span>
               </span>
             </div>
-            <button className="hidden h-14 items-center gap-3 border-l border-white/18 pl-5 md:flex">
-              <span className="grid size-11 place-items-center rounded-full bg-slate-100 text-slate-500">
-                <CircleUser size={26} />
-              </span>
-              <span className="text-sm font-extrabold">{currentUser.displayName}</span>
-              <ChevronDown size={14} className="text-white/70" />
-            </button>
+            <div ref={userMenuRef} className="relative hidden border-l border-white/18 pl-5 md:block">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={userMenuOpen}
+                aria-controls="header-user-menu"
+                className="flex h-14 items-center gap-3 rounded-[8px] pr-1 hover:bg-white/5"
+                onClick={() => setUserMenuOpen((open) => !open)}
+              >
+                <span className="grid size-11 place-items-center rounded-full bg-slate-100 text-slate-500">
+                  <CircleUser size={26} />
+                </span>
+                <span className="text-sm font-extrabold">{currentUser.displayName}</span>
+                <ChevronDown size={14} className={`text-white/70 transition ${userMenuOpen ? "rotate-180" : ""}`} />
+              </button>
+              {userMenuOpen && (
+                <div
+                  id="header-user-menu"
+                  role="menu"
+                  className="absolute right-0 top-full z-50 mt-2 w-56 rounded-[8px] border border-slate-200 bg-white p-2 text-slate-800 shadow-xl"
+                >
+                  <div className="border-b border-slate-100 px-3 pb-2 pt-1">
+                    <p className="truncate text-sm font-extrabold">{currentUser.displayName}</p>
+                    <p className="mt-0.5 text-xs font-bold text-slate-500">{roleLabel(currentUser.actualRole ?? currentUser.role)}</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="mt-1 flex h-11 w-full items-center gap-2 rounded-[6px] px-3 text-left text-sm font-extrabold text-red-700 hover:bg-red-50"
+                    onClick={() => window.location.assign("/api/auth/logout")}
+                  >
+                    <LogOut size={16} />
+                    ออกจากระบบ
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
