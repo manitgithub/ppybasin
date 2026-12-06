@@ -843,7 +843,7 @@ function ForecastView() {
         <MetricCard
           label="รอบคาดการณ์"
           value={rainfall ? formatThaiMonthYear(rainfall.initialYear, rainfall.initialMonth) : "-"}
-          detail="ข้อมูลปี 2569 จังหวัดพัทลุง"
+          detail={rainfall ? `รอบล่าสุดของ สสน. · ${rainfall.provinceNameTh}` : "รอข้อมูลจาก สสน."}
         />
         <MetricCard
           label="ฝนรวม 6 เดือน"
@@ -871,7 +871,7 @@ function ForecastView() {
               </span>
               <div>
                 <h3 className="text-base font-extrabold text-slate-800">ฝนคาดการณ์ 6 เดือน รายจังหวัด</h3>
-                <p className="text-xs font-semibold text-slate-500">สสน. CKAN datastore, จังหวัดพัทลุง, ปี 2569</p>
+                <p className="text-xs font-semibold text-slate-500">สสน. CKAN datastore, จังหวัดพัทลุง{rainfall ? `, รอบ ${formatThaiMonthYear(rainfall.initialYear, rainfall.initialMonth)}` : ""}</p>
               </div>
             </div>
             {forecast.sources[0] && <ForecastStatusBadge status={forecast.sources[0].status} />}

@@ -55,7 +55,6 @@ const HII_RESOURCE_PAGE =
 const HII_DATASTORE_API = "https://data.hii.or.th/en/api/3/action/datastore_search";
 const CLPP_RADAR_URL = "https://clpp-radar.onwr.go.th/";
 const PHATTHALUNG_PROVINCE_ID = 93;
-const FORECAST_YEAR = 2026;
 
 function nowIso() {
   return new Date().toISOString();
@@ -93,9 +92,10 @@ function buildHiiUrl() {
     resource_id: HII_RESOURCE_ID,
     filters: JSON.stringify({
       Province_ID: String(PHATTHALUNG_PROVINCE_ID),
-      Initial_Year: String(FORECAST_YEAR),
     }),
-    limit: "100",
+    // Newest rounds first, whatever the year, so a new year's January round is picked up on its own.
+    sort: "Initial_Year desc, Initial_Month desc",
+    limit: "24",
   });
 
   return `${HII_DATASTORE_API}?${params.toString()}`;
@@ -195,9 +195,10 @@ export async function getHiiSixMonthRainfall(): Promise<{
       };
     }
 
-    const latestInitialMonth = Math.max(...records.map((record) => record.initialMonth));
+    const roundKey = (record: MonthlyRainfallForecast) => record.initialYear * 12 + record.initialMonth;
+    const latestRound = records.reduce((latest, record) => (roundKey(record) > roundKey(latest) ? record : latest));
     const latestRecords = records
-      .filter((record) => record.initialMonth === latestInitialMonth)
+      .filter((record) => roundKey(record) === roundKey(latestRound))
       .sort((a, b) => a.forecastYear - b.forecastYear || a.forecastMonth - b.forecastMonth)
       .slice(0, 6);
 
@@ -214,8 +215,8 @@ export async function getHiiSixMonthRainfall(): Promise<{
     const forecast: SixMonthRainfallForecast = {
       provinceId: PHATTHALUNG_PROVINCE_ID,
       provinceNameTh: latestRecords[0]?.provinceNameTh ?? "จ.พัทลุง",
-      initialYear: FORECAST_YEAR,
-      initialMonth: latestInitialMonth,
+      initialYear: latestRound.initialYear,
+      initialMonth: latestRound.initialMonth,
       records: latestRecords,
       totalRainfallMm,
       averageRainfallMm: latestRecords.length ? totalRainfallMm / latestRecords.length : 0,
@@ -231,7 +232,7 @@ export async function getHiiSixMonthRainfall(): Promise<{
         "สสน. ฝนคาดการณ์ 6 เดือน",
         HII_RESOURCE_PAGE,
         "ok",
-        `อ่านข้อมูลปี 2569 จังหวัดพัทลุงได้ ${records.length.toLocaleString("th-TH")} รายการ ใช้รอบเดือน ${latestInitialMonth}`,
+        `อ่านข้อมูลจังหวัดพัทลุงได้ ${records.length.toLocaleString("th-TH")} รายการ ใช้รอบ ${latestRound.initialMonth}/${latestRound.initialYear + 543}`,
       ),
     };
   } catch (error) {
