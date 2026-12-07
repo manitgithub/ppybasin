@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { rainNumber, type TmdForecast, type TmdFrame, type TmdPoint } from "./basin";
+import gridData from "./data/tmd-basin-grid.json";
 
 type GridPoint = { lat: number; lon: number; areaKm2: number };
 type Grid = { domain: number; boundary: { area_km2_equal_area: number }; points: GridPoint[] };
@@ -11,10 +12,13 @@ type ApiResponse = { WeatherForecasts?: { location?: { lat?: number; lon?: numbe
 type Result = { forecast: TmdForecast | null; status: "ok" | "stale" | "warming" | "no_token" | "error"; message?: string; quota?: { datapointRemaining: number | null; rateLimitRemaining: number | null } };
 type Stored = { forecast: TmdForecast; savedAt: string; quota?: Result["quota"] };
 
-const grid = require("./data/tmd-basin-grid.json") as Grid;
+const grid = gridData as Grid;
 const API = "https://data.tmd.go.th/nwpapi/v1/forecast/location/hourly/at";
 let cached: Stored | null = null;
 let refreshPromise: Promise<void> | null = null;
+let refreshError: string | null = null;
+let lastFailureAt = 0;
+const RETRY_AFTER_FAILURE_MS = 15 * 60000;
 let lastRequestStarted = 0;
 
 const bounded = (value: string | undefined, fallback: number, min: number, max: number) => {
@@ -101,6 +105,7 @@ async function refresh(token: string) {
   await fs.writeFile(temp, JSON.stringify(stored), { mode: 0o600 });
   await fs.rename(temp, cacheFile());
   cached = stored;
+  refreshError = null;
   console.info(`[tmd-direct] refresh complete points=${grid.points.length} failed=${failed} contributingFailed=${failedContributing} frames=${forecast.frames.length} datapointRemaining=${quota.datapointRemaining ?? "unknown"} rateLimitRemaining=${quota.rateLimitRemaining ?? "unknown"}`);
 }
 
@@ -111,11 +116,16 @@ export async function getTmdBasinForecast(): Promise<Result> {
   const refreshHours = bounded(process.env.TMD_NWP_REFRESH_HOURS, 6, 1, 24);
   const now = Date.now();
   const isStale = current && (now - Date.parse(current.savedAt) > refreshHours * 3600000 || current.forecast.frames.at(-1) && Date.parse(current.forecast.frames.at(-1)!.time) < now);
-  if (isStale || !current) {
+  // After a failed refresh, wait before spending quota on another full pass.
+  const coolingDown = now - lastFailureAt < RETRY_AFTER_FAILURE_MS;
+  if ((isStale || !current) && !coolingDown) {
     if (!refreshPromise) refreshPromise = refresh(token).catch(error => {
-      console.error(`[tmd-direct] refresh failed: ${error instanceof Error ? error.message : "unknown error"}`);
+      refreshError = error instanceof Error ? error.message : "unknown error";
+      lastFailureAt = Date.now();
+      console.error(`[tmd-direct] refresh failed: ${refreshError}`);
     }).finally(() => { refreshPromise = null; });
   }
-  if (current) return { forecast: current.forecast, status: isStale ? "stale" : "ok", ...(isStale ? { message: "ข้อมูล TMD เก่า กำลังดึงชุดใหม่" } : {}), quota: current.quota };
+  if (current) return { forecast: current.forecast, status: isStale ? "stale" : "ok", ...(isStale && refreshError ? { message: `อัปเดตไม่สำเร็จ จะลองใหม่ภายหลัง (${refreshError})` } : {}), quota: current.quota };
+  if (coolingDown) return { forecast: null, status: "error", message: refreshError ?? "TMD NWP unavailable" };
   return { forecast: null, status: "warming", message: "กำลังดึงพยากรณ์ TMD รายลุ่มน้ำครั้งแรก ใช้เวลาประมาณ 3 นาที ระหว่างนี้แสดงค่าจุดตัวแทนจังหวัด" };
 }

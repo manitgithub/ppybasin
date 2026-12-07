@@ -71,7 +71,7 @@ const directGrid = { domain: 2, boundary: { area_km2_equal_area: 4 }, points: [
   { lat: 7.75, lon: 99.8, areaKm2: 1 }, { lat: 7.75, lon: 99.9, areaKm2: 3 },
   { lat: 7.85, lon: 99.8, areaKm2: 0 }, { lat: 7.85, lon: 99.9, areaKm2: 0 },
 ] };
-const directResponses = [10, 0, 20, 30].map((rain, i) => ({ WeatherForecasts: [{ location: directGrid.points[i], forecasts: [
+const directResponses = [0, 10, 20, 30].map((rain, i) => ({ WeatherForecasts: [{ location: directGrid.points[i], forecasts: [
   { time: "2026-10-24T20:00:00+07:00", data: { rain } }, { time: "2026-10-24T19:00:00+07:00", data: { rain } },
 ] }] }));
 const directForecast = buildTmdFrames(directResponses, directGrid, "2026-10-24T12:00:00.000Z");

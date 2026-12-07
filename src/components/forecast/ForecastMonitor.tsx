@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, CalendarDays, ChevronLeft, ChevronRight, CloudRain, Download, ExternalLink, Pause, Play, RefreshCw } from "lucide-react";
-import { activeForecastDays, DAILY_FORECAST_SOURCE, forecastColors, FORECAST_REFERENCE, TMD_FORECAST_SOURCE, TMD_POINT_API, type BasinForecast } from "@/lib/forecast/basin";
+import { activeForecastDays, DAILY_FORECAST_SOURCE, forecastColors, TMD_FORECAST_SOURCE, TMD_POINT_API, type BasinForecast } from "@/lib/forecast/basin";
 import { waterDate, waterValue } from "@/components/water/WaterChart";
 import { waterTime } from "@/lib/water/series";
 import type { ForecastBoundary } from "./forecast-render";

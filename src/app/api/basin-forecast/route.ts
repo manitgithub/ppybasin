@@ -24,5 +24,5 @@ export async function GET() {
   else if (directResult.status === "stale" && directResult.message) payload.errors.tmd = `ข้อมูล TMD ลุ่มน้ำเดิมยังแสดงอยู่ · ${directResult.message}`;
   else if (directResult.status === "error") payload.errors.tmd = "ยังอ่านพยากรณ์ TMD รายลุ่มน้ำไม่ได้ กรุณาลองอัปเดตอีกครั้ง";
   if (!payload.tmd && !payload.tmdPoint && !payload.errors.tmd) payload.errors.tmd = "ยังอ่านพยากรณ์รายชั่วโมงจาก TMD ไม่ได้ กรุณาลองอัปเดตอีกครั้ง";
-  return Response.json(payload, { status: !payload.daily && !payload.tmdPoint ? 502 : 200, headers: { "Cache-Control": "no-store" } });
+  return Response.json(payload, { status: !payload.daily && !payload.tmd && !payload.tmdPoint ? 502 : 200, headers: { "Cache-Control": "no-store" } });
 }
