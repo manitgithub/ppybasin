@@ -219,7 +219,11 @@ export default function DashboardShell({ initialData, initialUser }: DashboardSh
           sidebarOpen ? "translate-x-0" : "-translate-x-full",
         ].join(" ")}
       >
-        <nav className="flex-1 space-y-2 px-2 py-5">
+        <div className="mx-3 mt-4 rounded-[8px] bg-[#092844] p-3">
+          <p className="mb-3 text-xs font-extrabold text-white">ระดับผู้ใช้งานในระบบ</p>
+          <RoleSwitcher user={currentUser} />
+        </div>
+        <nav className="min-h-0 flex-1 space-y-2 overflow-y-auto px-2 py-5">
           <div className="space-y-1">
             {visibleNavItems.map((item) =>
               item.children?.length ? (
@@ -272,8 +276,6 @@ export default function DashboardShell({ initialData, initialUser }: DashboardSh
           </div>
         </nav>
         <div className="m-3 rounded-[8px] bg-[#092844] p-3">
-          <p className="mb-3 text-xs font-extrabold text-white">ระดับผู้ใช้งานในระบบ</p>
-          <RoleSwitcher user={currentUser} />
           <div className="mb-7 text-center">
             <p className="truncate text-sm font-extrabold text-white">{currentUser.displayName}</p>
             <p className="mt-1 text-[11px] font-bold text-slate-300">{roleLabel(currentUser.actualRole ?? currentUser.role)}</p>

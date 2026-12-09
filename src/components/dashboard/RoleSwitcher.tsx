@@ -20,8 +20,8 @@ export function RoleSwitcher({ user }: { user: AppUser }) {
   const [error, setError] = useState("");
   const roles = user.availableRoles ?? [user.role];
   const actual = user.actualRole ?? user.role;
-  if (roles.length < 2) return <p className="mb-6 rounded-[7px] bg-[#0d3b63] px-3 py-2 text-xs font-extrabold text-white">{roleLabel(user.role)}</p>;
-  return <div className="mb-6">
+  if (roles.length < 2) return <p className="rounded-[7px] bg-[#0d3b63] px-3 py-2 text-xs font-extrabold text-white">{roleLabel(user.role)}</p>;
+  return <div>
     <label className="block">
       <span className="sr-only">ดูระบบในมุมมอง</span>
       <span className="flex items-center gap-2 rounded-[7px] bg-[#0d3b63] px-2 py-1.5">
