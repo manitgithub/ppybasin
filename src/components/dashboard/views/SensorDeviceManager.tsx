@@ -369,6 +369,10 @@ export default function SensorDeviceManager() {
                       >
                         แก้ไข
                       </button>
+                      <a href={`#cross-section=${encodeURIComponent(device.device_id)}`} aria-label={`รูปตัดขวางลำคลองของสถานี ${device.device_id}`}
+                        className="ml-2 inline-block whitespace-nowrap rounded-[8px] bg-slate-100 px-3 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-200">
+                        รูปตัดขวาง
+                      </a>
                       <button type="button" disabled={busy} aria-label={`ลบสถานี ${device.device_id}`}
                         className="ml-2 inline-flex min-h-9 items-center gap-1 rounded-[8px] px-3 py-1.5 text-xs font-extrabold text-red-700 hover:bg-red-50 disabled:opacity-50"
                         onClick={() => void deleteDevice(device)}>

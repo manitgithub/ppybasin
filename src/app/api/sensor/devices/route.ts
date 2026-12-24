@@ -179,6 +179,15 @@ export async function POST(request: Request) {
             last_seen_at = greatest(source.last_seen_at, target.last_seen_at),
             last_battery = case when source.last_seen_at > target.last_seen_at or target.last_seen_at is null then source.last_battery else target.last_battery end
             from public.sensor_devices source where source.device_id = $1 and target.device_id = $2`, [payload.originalDeviceId, payload.deviceId]);
+          // Drawings follow the station too. The table exists only after migration 017.
+          if ((await client.query("select to_regclass('public.canal_cross_sections') as found")).rows[0].found) {
+            const sameYear = await client.query("select 1 from public.canal_cross_sections a join public.canal_cross_sections b using (survey_year) where a.device_id = $1 and b.device_id = $2 limit 1", [payload.originalDeviceId, payload.deviceId]);
+            if (sameYear.rowCount) {
+              await client.query("rollback");
+              return Response.json({ ok: false, error: "ทั้งสองรหัสมีรูปตัดขวางปีเดียวกัน กรุณาลบรูปที่ไม่ใช้ก่อนรวมสถานี" }, { status: 409 });
+            }
+            await client.query("update public.canal_cross_sections set device_id = $2 where device_id = $1", [payload.originalDeviceId, payload.deviceId]);
+          }
           await client.query("delete from public.sensor_devices where device_id = $1", [payload.originalDeviceId]);
         } else {
           // The readings foreign key cascades the ID change, preserving history.

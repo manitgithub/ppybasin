@@ -16,8 +16,10 @@ try {
   await client.query('create temp table sensor_readings (like public.sensor_readings including defaults including constraints including indexes)');
   await client.query('alter table pg_temp.sensor_readings alter column id drop default');
   await client.query('alter table pg_temp.sensor_readings add foreign key (device_id) references pg_temp.sensor_devices(device_id) on update cascade');
+  const temporary = sql => sql.replaceAll('public.sensor_', 'pg_temp.sensor_').replaceAll('public.canal_', 'pg_temp.canal_');
+  await client.query(temporary(readFileSync('db/migrations/017_canal_cross_sections.sql', 'utf8')));
   const db = {
-    query: (sql, params) => client.query(sql.replaceAll('public.sensor_', 'pg_temp.sensor_'), params),
+    query: (sql, params) => client.query(temporary(sql), params),
     connect: async () => ({ query: db.query, release() {} }),
   };
   const api = {};
@@ -29,7 +31,13 @@ try {
   assert.equal((await save(form)).status, 201);
   await db.query(`insert into public.sensor_devices(device_id, metadata) values ('WS001', '{"excluded_from_installation_list":true}')`);
   await db.query(`insert into public.sensor_readings(id,device_id,temperature,humidity,wind_speed,battery,recorded_at) values (1,'WS001',28,80,0,12,'2026-10-30T00:00:00Z')`);
+  const drawing = id => db.query(`insert into public.canal_cross_sections(device_id, survey_year, points) values ($1, 2569, '[{"distance":0,"elevation":1},{"distance":5,"elevation":1}]')`, [id]);
+  await drawing('PPY-01');
+  await drawing('WS001');
+  assert.equal((await save({ ...form, original_device_id: 'PPY-01', device_id: 'WS001' })).status, 409, 'Two drawings of one year cannot be merged silently');
+  await db.query("delete from public.canal_cross_sections where device_id = 'WS001'");
   assert.equal((await save({ ...form, original_device_id: 'PPY-01', device_id: 'WS001', name: 'Updated' })).status, 201);
+  assert.equal((await db.query('select device_id from public.canal_cross_sections')).rows[0].device_id, 'WS001', 'Merging a station keeps its canal drawing');
   let visible = await (await api.GET(new Request('http://localhost/api/sensor/devices'))).json();
   assert.equal(visible.devices.length, 1, 'Changing the ID must not leave a duplicate station');
   assert.equal(visible.devices[0].device_id, 'WS001');
@@ -53,7 +61,7 @@ try {
   const all = await (await api.GET(new Request('http://localhost/api/sensor/devices?include_hidden=1'))).json();
   assert.equal(all.devices.length, visible.devices.length + 1);
   assert.equal((await save({ ...form, original_device_id: 'MISSING' })).status, 404);
-  await db.query('truncate public.sensor_readings, public.sensor_devices');
+  await db.query('truncate public.canal_cross_sections, public.sensor_readings, public.sensor_devices');
   for (let i = 1; i <= 6; i++) {
     await save({ ...form, device_id: `PPY-0${i}`, name: `Station ${i}`, latitude: 7.8 + i / 100 });
     await db.query(`insert into public.sensor_devices(device_id,metadata) values ($1,'{"excluded_from_installation_list":true}')`, [`WS00${i}`]);

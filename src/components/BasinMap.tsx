@@ -26,6 +26,7 @@ import styles from "./BasinMap.module.css";
 import StationCatalogMarkers, { StationCatalogFocus, StationCatalogPopup } from "./public/StationCatalogMarkers";
 import type { CatalogStation, FocusedStation, StationCategory } from "@/lib/station-catalog";
 import MapDetailsCard, { mapCoordinates, mapDetailsPopupOptions, type MapDetailMetric } from "./public/MapDetailsCard";
+import StationCrossSection from "./public/StationCrossSection";
 import StationWaterHistory from "./public/StationWaterHistory";
 
 type WaterwayData = {
@@ -306,6 +307,7 @@ function BasinMap({ showWaterways = true, showStations = true, showShelters = tr
               note={stations.error ? "อัปเดตข้อมูลไม่สำเร็จ กำลังแสดงข้อมูลที่โหลดได้ครั้งก่อน" : undefined}
               metadata={[{ label: "สถานะอุปกรณ์", value: { active: "ใช้งาน", inactive: "หยุดใช้งาน", maintenance: "บำรุงรักษา" }[station.status] ?? station.status }, { label: "พิกัด", value: mapCoordinates(...position) }]}
               sources={[{ label: "ทะเบียนสถานีตรวจวัดในฐานข้อมูล", url: "/api/sensor/devices" }]}>
+              {openSensorId === station.device_id && <StationCrossSection key={`section:${station.device_id}:${station.latest_reading?.recorded_at ?? ""}`} deviceId={station.device_id} now={now} />}
               {openSensorId === station.device_id && <StationWaterHistory key={`${station.device_id}:${station.latest_reading?.recorded_at ?? ""}`} deviceId={station.device_id} />}
             </MapDetailsCard>
           </Popup>

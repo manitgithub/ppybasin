@@ -13,6 +13,7 @@ export type ViewId =
   | "evacuation-map"
   | "shelters"
   | "sensor-devices"
+  | "cross-section"
   | "village-basics"
   | "shelter-data"
   | "announcements"

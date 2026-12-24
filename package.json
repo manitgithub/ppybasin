@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "db:migrate:sensors": "node scripts/run-migration.mjs db/migrations/001_sensor_ingest.sql db/migrations/003_sensor_reading_details.sql db/migrations/006_seed_sensor_installation_points.sql db/migrations/012_update_hydro_meteorological_stations.sql db/migrations/013_retire_previous_sensor_stations.sql db/migrations/014_use_ws_sensor_station_ids.sql db/migrations/015_rename_ws001_station.sql",
+    "db:migrate:cross-sections": "node scripts/run-migration.mjs db/migrations/017_canal_cross_sections.sql",
     "db:migrate:shelters": "node scripts/run-migration.mjs db/migrations/004_seed_pa_phayom_shelters.sql",
     "db:import:shelters": "node scripts/import-shelters.mjs",
     "db:migrate:villages": "node scripts/run-migration.mjs db/migrations/005_village_basics.sql",
@@ -28,6 +29,7 @@
     "test:station-catalog": "node scripts/test-station-catalog.mjs",
     "test:station-freshness": "node scripts/test-station-freshness.mjs",
     "test:sensor-devices": "node scripts/test-sensor-devices.mjs",
+    "test:cross-section": "node scripts/test-cross-section.mjs",
     "test:water-series": "node scripts/test-water-series.mjs",
     "test:basin-forecast": "node scripts/test-basin-forecast.mjs",
     "db:migrate:volunteers": "node scripts/run-migration.mjs db/migrations/002_auth_line.sql db/migrations/009_citizen_reports.sql db/migrations/010_report_water_depth.sql db/migrations/011_multiple_report_photos.sql db/migrations/016_volunteer_operations.sql"

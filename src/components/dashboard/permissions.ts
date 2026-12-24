@@ -13,6 +13,7 @@ const viewPermissions: Record<ViewId, string[]> = {
   "evacuation-map": ["dashboard:view"],
   shelters: ["dashboard:view"],
   "sensor-devices": ["sensors:manage"],
+  "cross-section": ["dashboard:view"],
   "village-basics": ["sensors:manage"],
   "shelter-data": ["sensors:manage"],
   announcements: ["sensors:manage"],

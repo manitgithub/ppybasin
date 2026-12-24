@@ -41,6 +41,8 @@ const UserAccessManager = dynamic(() => import("@/components/dashboard/views/Use
   loading: ViewLoader,
 });
 
+const CrossSectionView = dynamic(() => import("@/components/cross-section/CrossSectionView"), { loading: ViewLoader, ssr: false });
+
 type OperationalViewId = "tracking" | "forecast" | "risk" | "evacuation-map" | "shelters" | "settings";
 
 type DashboardShellProps = {
@@ -105,6 +107,10 @@ function DashboardContent({
     return <SensorDeviceManager />;
   }
 
+  if (activeView === "cross-section") {
+    return <CrossSectionView canEdit={currentUser.role === "admin" || currentUser.permissions.includes("sensors:manage")} />;
+  }
+
   if (activeView === "village-basics" || activeView === "shelter-data" || activeView === "announcements") {
     return <DataWarehouseCategoryView viewId={activeView} data={data} />;
   }
@@ -150,6 +156,7 @@ export default function DashboardShell({ initialData, initialUser }: DashboardSh
     const read = () => {
       if (window.location.hash === "#forecast" && initialUser && canAccessView(initialUser, "basin-forecast")) setActiveView("basin-forecast");
       if (["#water", "#waterview"].includes(window.location.hash) && initialUser && canAccessView(initialUser, "water")) setActiveView("water");
+      if (window.location.hash.startsWith("#cross-section") && initialUser && canAccessView(initialUser, "cross-section")) setActiveView("cross-section");
     };
     const timer = setTimeout(read, 0);
     window.addEventListener("hashchange", read);
@@ -157,7 +164,7 @@ export default function DashboardShell({ initialData, initialUser }: DashboardSh
   }, [initialUser]);
   function navigateView(view: ViewId) {
     setActiveView(view);
-    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${view === "water" ? "#water" : view === "basin-forecast" ? "#forecast" : ""}`);
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${view === "water" ? "#water" : view === "basin-forecast" ? "#forecast" : view === "cross-section" ? "#cross-section" : ""}`);
   }
 
   useEffect(() => {
