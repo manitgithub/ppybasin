@@ -13,6 +13,8 @@ export type CrossSection = {
   sensor_mode: SensorMode | null;
   sensor_reference_msl: number | null;
   sensor_distance: number | null;
+  warning_msl: number | null;
+  critical_msl: number | null;
   updated_at: string;
 };
 export type CrossSectionInput = Omit<CrossSection, "id" | "updated_at"> & { id: string | null };
@@ -91,6 +93,25 @@ export function freeboard(section: Pick<CrossSection, "left_bank_msl" | "right_b
   return banks.length ? Math.min(...banks) - level : null;
 }
 
+export type AlertLevels = Pick<CrossSection, "warning_msl" | "critical_msl">;
+export type AlertStatus = "normal" | "warning" | "critical";
+export const alertLabels: Record<AlertStatus, string> = { normal: "ปกติ", warning: "เฝ้าระวัง", critical: "วิกฤต" };
+
+/** Water exactly at a limit counts as having reached it. Returns null when the limits cannot answer the question. */
+export function alertStatus(levels: AlertLevels, level: number | null): AlertStatus | null {
+  if (!isNumber(level)) return null;
+  if (isNumber(levels.critical_msl) && level >= levels.critical_msl) return "critical";
+  if (isNumber(levels.warning_msl)) return level >= levels.warning_msl ? "warning" : "normal";
+  return isNumber(levels.critical_msl) ? "normal" : null;
+}
+
+export function alertLevelsError(points: CrossPoint[], { warning_msl, critical_msl }: AlertLevels): string | null {
+  const bed = bedPoint(points);
+  if (bed && [warning_msl, critical_msl].some(value => value !== null && value <= bed.elevation)) return "ระดับเฝ้าระวังและระดับวิกฤตต้องสูงกว่าท้องคลอง";
+  if (warning_msl !== null && critical_msl !== null && warning_msl >= critical_msl) return "ระดับเฝ้าระวังต้องต่ำกว่าระดับวิกฤต";
+  return null;
+}
+
 /** Keeps the order of points that share a distance, so vertical walls survive. */
 export function orderPoints<T extends CrossPoint>(points: T[]): T[] {
   const descending = points.length > 1 && points[0].distance > points[points.length - 1].distance
@@ -150,17 +171,20 @@ export function validateCrossSection(body: unknown): { value: CrossSectionInput 
   if (problem) return { error: problem };
 
   const optional: Record<string, number | null> = {};
-  for (const [key, label] of [["left_bank_msl", "ระดับตลิ่งซ้าย"], ["right_bank_msl", "ระดับตลิ่งขวา"], ["survey_water_msl", "ระดับน้ำขณะสำรวจ"], ["sensor_reference_msl", "ระดับอ้างอิงเซ็นเซอร์"], ["sensor_distance", "ตำแหน่งเซ็นเซอร์"]]) {
+  for (const [key, label] of [["left_bank_msl", "ระดับตลิ่งซ้าย"], ["right_bank_msl", "ระดับตลิ่งขวา"], ["survey_water_msl", "ระดับน้ำขณะสำรวจ"], ["sensor_reference_msl", "ระดับอ้างอิงเซ็นเซอร์"], ["sensor_distance", "ตำแหน่งเซ็นเซอร์"], ["warning_msl", "ระดับเฝ้าระวัง"], ["critical_msl", "ระดับวิกฤต"]]) {
     const value = input[key] ?? null;
     if (value !== null && (!isNumber(value) || Math.abs(value) > 5000)) return { error: `${label}ต้องเป็นตัวเลข` };
     optional[key] = value;
   }
+  const alerts = { warning_msl: optional.warning_msl, critical_msl: optional.critical_msl };
+  const alertProblem = alertLevelsError(points, alerts);
+  if (alertProblem) return { error: alertProblem };
   const mode = input.sensor_mode ?? null;
   if (mode !== null && mode !== "distance" && mode !== "height") return { error: "วิธีอ่านค่าเซ็นเซอร์ไม่ถูกต้อง" };
   return { value: {
     id, device_id, survey_year, title: title || null, surveyed_on, points, sensor_mode: mode,
     left_bank_msl: optional.left_bank_msl, right_bank_msl: optional.right_bank_msl, survey_water_msl: optional.survey_water_msl,
-    sensor_reference_msl: optional.sensor_reference_msl, sensor_distance: optional.sensor_distance,
+    sensor_reference_msl: optional.sensor_reference_msl, sensor_distance: optional.sensor_distance, ...alerts,
   } };
 }
 

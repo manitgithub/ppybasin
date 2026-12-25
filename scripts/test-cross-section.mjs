@@ -7,7 +7,7 @@ const lib = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync("src/lib/cross-section.ts", "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, { exports: lib });
-const { canalSpan, waterSection, sensorLevel, freeboard, parsePastedPoints, validateCrossSection } = lib;
+const { alertStatus, canalSpan, waterSection, sensorLevel, freeboard, parsePastedPoints, validateCrossSection } = lib;
 const plain = value => JSON.parse(JSON.stringify(value));
 const p = (...rows) => rows.map(([distance, elevation]) => ({ distance, elevation }));
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
@@ -47,6 +47,14 @@ close(sensorLevel({ ...section, sensor_mode: "height", sensor_reference_msl: 1 }
 close(freeboard({ left_bank_msl: 4, right_bank_msl: 3.5 }, 4), -.5);
 assert.equal(freeboard({ left_bank_msl: null, right_bank_msl: null }, 4), null);
 
+// Limits: reaching a limit counts, and nothing is claimed without one.
+const limits = { warning_msl: 2, critical_msl: 3 };
+assert.deepEqual([1.99, 2, 2.99, 3, 9].map(level => alertStatus(limits, level)), ["normal", "warning", "warning", "critical", "critical"]);
+assert.equal(alertStatus(limits, null), null);
+assert.equal(alertStatus({ warning_msl: null, critical_msl: null }, 9), null);
+assert.equal(alertStatus({ warning_msl: null, critical_msl: 3 }, 2), "normal");
+assert.equal(alertStatus({ warning_msl: 2, critical_msl: null }, 9), "warning");
+
 // Excel clipboard: header, vertical walls, reversed order, two rows, bad rows.
 assert.deepEqual(plain(parsePastedPoints("ระยะ\tระดับ\n0\t21.4\n0\t18.9\n2\t18.7\n").points), p([0, 21.4], [0, 18.9], [2, 18.7]));
 assert.deepEqual(plain(parsePastedPoints("2\t1\n0\t2\n0\t3").points), p([0, 3], [0, 2], [2, 1]));
@@ -57,6 +65,8 @@ assert.ok(parsePastedPoints("ไม่มีตัวเลข").error);
 
 const body = { id: null, device_id: "WS004", survey_year: 2569, title: "", surveyed_on: "", points: canal, sensor_mode: "distance", sensor_reference_msl: 6 };
 assert.equal(validateCrossSection(body).value.title, null);
-for (const bad of [{ device_id: "x y" }, { survey_year: 1 }, { survey_year: "2569" }, { surveyed_on: "2026-02-31" }, { points: canal.slice(0, 1) }, { points: [canal[1], canal[0]] }, { points: [null, null] }, { points: p([0, 1], [0, 2]) }, { left_bank_msl: "3" }, { sensor_mode: "guess" }, { id: "1; drop" }])
+for (const bad of [{ device_id: "x y" }, { survey_year: 1 }, { survey_year: "2569" }, { surveyed_on: "2026-02-31" }, { points: canal.slice(0, 1) }, { points: [canal[1], canal[0]] }, { points: [null, null] }, { points: p([0, 1], [0, 2]) }, { left_bank_msl: "3" }, { sensor_mode: "guess" }, { warning_msl: 3, critical_msl: 3 }, { warning_msl: 3, critical_msl: 2 }, { warning_msl: 0 }, { critical_msl: "3" }, { id: "1; drop" }])
   assert.ok(validateCrossSection({ ...body, ...bad }).error, JSON.stringify(bad));
+assert.equal(validateCrossSection(body).value.warning_msl, null);
+assert.equal(validateCrossSection({ ...body, ...limits }).value.critical_msl, 3);
 console.log("cross-section tests passed");

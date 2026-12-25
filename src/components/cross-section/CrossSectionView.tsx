@@ -1,16 +1,16 @@
 "use client";
 
-import { ClipboardPaste, Droplets, Pencil, Plus, Save, Trash2, Undo2, X } from "lucide-react";
+import { BellRing, ClipboardPaste, Droplets, Pencil, Plus, Save, Trash2, Undo2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import CrossSectionChart from "@/components/cross-section/CrossSectionChart";
+import CrossSectionChart, { type AlertKind } from "@/components/cross-section/CrossSectionChart";
 import type { SensorDevice } from "@/components/dashboard/types";
 import {
-  bedPoint, formatMetres, freeboard, orderPoints, parsePastedPoints, sensorLevel, validateCrossSection, waterSection,
+  alertLabels, alertStatus, bedPoint, formatMetres, freeboard, orderPoints, parsePastedPoints, sensorLevel, validateCrossSection, waterSection,
   type CrossPoint, type CrossSection, type LevelReadings, type SensorMode,
 } from "@/lib/cross-section";
 import { isRecentObservation, observationLabel } from "@/lib/public-situation";
 
-const numericFields = ["left_bank_msl", "right_bank_msl", "survey_water_msl", "sensor_reference_msl", "sensor_distance"] as const;
+const numericFields = ["left_bank_msl", "right_bank_msl", "survey_water_msl", "sensor_reference_msl", "sensor_distance", "warning_msl", "critical_msl"] as const;
 type NumericField = (typeof numericFields)[number];
 type Draft = { id: string | null; survey_year: string; title: string; surveyed_on: string; points: CrossPoint[]; sensor_mode: SensorMode } & Record<NumericField, string>;
 type LevelSource = "sensor" | "survey" | "custom";
@@ -32,6 +32,7 @@ function draftFrom(section: CrossSection | null, asNew = false): Draft {
     sensor_mode: section?.sensor_mode ?? "distance",
     left_bank_msl: value("left_bank_msl"), right_bank_msl: value("right_bank_msl"), survey_water_msl: asNew ? "" : value("survey_water_msl"),
     sensor_reference_msl: value("sensor_reference_msl"), sensor_distance: value("sensor_distance"),
+    warning_msl: value("warning_msl"), critical_msl: value("critical_msl"),
   };
 }
 
@@ -186,6 +187,21 @@ export default function CrossSectionView({ canEdit }: { canEdit: boolean }) {
     ? { distance: shown.sensor_distance, elevation: shown.sensor_reference_msl } : null;
   const finite = (value: number | null | undefined) => typeof value === "number" && Number.isFinite(value) ? value : null;
 
+  const alertLevels = { warning_msl: finite(shown?.warning_msl), critical_msl: finite(shown?.critical_msl) };
+  const status = water ? alertStatus(alertLevels, level) : null;
+  const lowerBank = shown ? [shown.left_bank_msl, shown.right_bank_msl].filter((value): value is number => finite(value) !== null).reduce<number | null>((low, value) => low === null ? value : Math.min(low, value), null) : null;
+  const fromBank = (value: number | null) => value === null || lowerBank === null ? null : value > lowerBank ? `สูงกว่าตลิ่ง ${formatMetres(value - lowerBank)} ม.` : `ต่ำกว่าตลิ่ง ${formatMetres(lowerBank - value)} ม.`;
+  /** Puts the missing lines somewhere visible. The position is only a start for dragging, not advice. */
+  const placeAlerts = () => {
+    if (!bed) return;
+    const brim = lowerBank !== null && lowerBank > bed.elevation ? lowerBank : top;
+    const at = (ratio: number) => bed.elevation + (brim - bed.elevation) * ratio;
+    const { warning_msl: warning, critical_msl: critical } = alertLevels;
+    const nextCritical = critical ?? (warning === null ? at(.8) : Math.max(at(.8), warning + .1));
+    const nextWarning = warning ?? Math.min(at(.6), (bed.elevation + nextCritical) / 2 + (nextCritical - bed.elevation) * .25);
+    change({ warning_msl: String(Number(nextWarning.toFixed(2))), critical_msl: String(Number(nextCritical.toFixed(2))) });
+  };
+
   const save = async () => {
     if (!draft) return;
     const parsed = validateCrossSection(draftSection(draft, deviceId));
@@ -308,9 +324,10 @@ export default function CrossSectionView({ canEdit }: { canEdit: boolean }) {
         </div>
         {draft && <p className="mb-2 text-sm font-semibold text-blue-800">{adding ? "แตะบนรูปตรงตำแหน่งที่ต้องการเพิ่มจุด" : "ลากจุดเพื่อปรับรูปคลอง หรือแก้ตัวเลขในตารางด้านล่าง"}</p>}
         <CrossSectionChart points={shown.points} waterLevel={finite(level)} waterLabel={source === "sensor" ? "น้ำล่าสุด" : source === "survey" ? "น้ำขณะสำรวจ" : "น้ำสมมติ"}
-          leftBank={finite(shown.left_bank_msl)} rightBank={finite(shown.right_bank_msl)} sensor={sensorPoint}
+          leftBank={finite(shown.left_bank_msl)} rightBank={finite(shown.right_bank_msl)} warning={alertLevels.warning_msl} critical={alertLevels.critical_msl} sensor={sensorPoint}
           editing={draft ? {
             selected, adding, onSelect: setSelected, onAdd: addPoint, onDelete: deletePoint,
+            onAlert: (kind: AlertKind, value) => change({ [`${kind}_msl`]: String(value) }),
             onMove: (index, point, start) => changePoints(draft.points.map((item, position) => position === index ? point : item), start),
           } : undefined} />
       </div>
@@ -329,7 +346,8 @@ export default function CrossSectionView({ canEdit }: { canEdit: boolean }) {
         </label>}
 
         {level !== null && Number.isFinite(level) && <>
-          <p className={`rounded-[8px] border p-3 text-sm font-bold ${!water ? "border-slate-200 bg-slate-50 text-slate-700" : room !== null && room < 0 ? "border-red-300 bg-red-50 text-red-800" : "border-blue-200 bg-blue-50 text-blue-900"}`}>
+          <p className={`rounded-[8px] border p-3 text-sm font-bold ${!water ? "border-slate-200 bg-slate-50 text-slate-700" : status === "critical" || room !== null && room < 0 ? "border-red-300 bg-red-50 text-red-800" : status === "warning" ? "border-amber-300 bg-amber-50 text-amber-900" : "border-blue-200 bg-blue-50 text-blue-900"}`}>
+            {status && <span className="block text-base font-extrabold">{source === "sensor" ? "" : source === "survey" ? "วันสำรวจ: " : "ถ้าน้ำอยู่ระดับนี้: "}{alertLabels[status]}{source === "sensor" && latest && now > 0 && !isRecentObservation(latest.recorded_at, now) ? " (ข้อมูลเก่า)" : ""}</span>}
             {!water ? source === "sensor" && measured?.status === "below-bed" ? "ค่าที่คำนวณได้ต่ำกว่าท้องคลอง ตรวจระดับอ้างอิงของเซ็นเซอร์ก่อนใช้" : "ไม่มีน้ำเหนือท้องคลอง"
               : room === null ? `น้ำลึก ${formatMetres(water.depth)} ม. ณ จุดต่ำสุด` : room < 0 ? `น้ำสูงกว่าตลิ่ง ${formatMetres(-room)} ม.` : `น้ำต่ำกว่าตลิ่ง ${formatMetres(room)} ม.`}
           </p>
@@ -341,6 +359,31 @@ export default function CrossSectionView({ canEdit }: { canEdit: boolean }) {
             ].map(([term, value]) => <div key={term} className="flex justify-between gap-3 py-2"><dt className="text-slate-600">{term}</dt><dd className="text-right font-extrabold tabular-nums text-slate-800">{value}</dd></div>)}
           </dl>
         </>}
+        <div className="border-t border-slate-100 pt-3">
+          <h4 className="flex items-center gap-2 text-base font-extrabold text-slate-800"><BellRing size={17} className="text-amber-700" />ระดับเตือนของคลองนี้</h4>
+          {draft ? <>
+            <p className="mt-1 text-sm text-slate-600">ลากเส้นบนรูป หรือใส่ตัวเลข (ม.รทก.) เว้นว่างได้ถ้าไม่ใช้</p>
+            <div className="mt-2 grid grid-cols-2 gap-3">
+              {field("warning_msl", "เฝ้าระวัง (Warning)", fromBank(alertLevels.warning_msl) ?? undefined)}
+              {field("critical_msl", "วิกฤต (Critical)", fromBank(alertLevels.critical_msl) ?? undefined)}
+            </div>
+            {(!draft.warning_msl.trim() || !draft.critical_msl.trim()) && <>
+              <button type="button" className={`${buttonClass} mt-3 w-full`} onClick={placeAlerts}>วางเส้นเตือนบนรูป</button>
+              <p className="mt-1 text-xs text-slate-600">เส้นที่วางให้เป็นแค่จุดเริ่ม ต้องลากไปยังระดับที่ต้องการเอง</p>
+            </>}
+          </> : <>
+            <dl className="mt-1 divide-y divide-slate-100 text-sm">
+              {([["warning", "bg-yellow-600"], ["critical", "bg-red-600"]] as const).map(([kind, color]) => {
+                const value = alertLevels[`${kind}_msl`];
+                return <div key={kind} className="flex justify-between gap-3 py-2">
+                  <dt className="flex items-center gap-2 text-slate-600"><span aria-hidden="true" className={`h-1 w-4 rounded-full ${color}`} />{alertLabels[kind]}</dt>
+                  <dd className="text-right font-extrabold tabular-nums text-slate-800">{value === null ? "ยังไม่ได้ตั้ง" : `${formatMetres(value)} ม.รทก.`}{fromBank(value) && <span className="block text-xs font-medium text-slate-600">{fromBank(value)}</span>}</dd>
+                </div>;
+              })}
+            </dl>
+            {canEdit && section && <button type="button" className={`${buttonClass} mt-2 w-full`} disabled={busy} onClick={() => beginEdit(draftFrom(section))}>{alertLevels.warning_msl === null && alertLevels.critical_msl === null ? "ตั้งระดับเตือน" : "แก้ระดับเตือน"}</button>}
+          </>}
+        </div>
         <div className="border-t border-slate-100 pt-3 text-sm text-slate-600">
           <p className="font-extrabold text-slate-800">เซ็นเซอร์</p>
           {latest ? <p>อ่านได้ {formatMetres(latest.water_level, 3)} ม. เมื่อ {observationLabel(latest.recorded_at)}{now > 0 && !isRecentObservation(latest.recorded_at, now) && <b className="text-amber-800"> (ข้อมูลเก่า)</b>}</p> : <p>ยังไม่มีค่าที่เซ็นเซอร์ส่งเข้ามา</p>}

@@ -6,13 +6,13 @@ import { isSameOriginRequest } from "@/lib/same-origin";
 export const dynamic = "force-dynamic";
 
 const columns = `id::text, device_id, survey_year, title, surveyed_on::text, points, left_bank_msl, right_bank_msl,
-  survey_water_msl, sensor_mode, sensor_reference_msl, sensor_distance, updated_at`;
+  survey_water_msl, sensor_mode, sensor_reference_msl, sensor_distance, warning_msl, critical_msl, updated_at`;
 
 const fail = (error: string, status: number) => Response.json({ ok: false, error }, { status });
 const errorCode = (error: unknown) => (error as { code?: string } | null)?.code;
 
 function databaseError(error: unknown, action: string) {
-  if (errorCode(error) === "42P01") return fail("ยังไม่ได้เตรียมตารางรูปตัดขวางในฐานข้อมูล ผู้ดูแลระบบต้องรัน npm run db:migrate:cross-sections", 503);
+  if (errorCode(error) === "42P01" || errorCode(error) === "42703") return fail("ยังไม่ได้เตรียมตารางรูปตัดขวางในฐานข้อมูล ผู้ดูแลระบบต้องรัน npm run db:migrate:cross-sections", 503);
   if (errorCode(error) === "23505") return fail("สถานีนี้มีรูปตัดขวางของปีนี้แล้ว กรุณาเปิดปีนั้นขึ้นมาแก้ไข", 409);
   if (errorCode(error) === "23503") return fail("ไม่พบสถานีนี้ในทะเบียน", 404);
   console.error(`Unable to ${action} cross-section`, error);
@@ -58,16 +58,16 @@ export async function POST(request: Request) {
   if (!db) return fail("เชื่อมต่อฐานข้อมูลไม่ได้", 503);
   const { value } = parsed;
   const values = [value.device_id, value.survey_year, value.title, value.surveyed_on, JSON.stringify(value.points), value.left_bank_msl, value.right_bank_msl,
-    value.survey_water_msl, value.sensor_mode, value.sensor_reference_msl, value.sensor_distance, user.id];
+    value.survey_water_msl, value.sensor_mode, value.sensor_reference_msl, value.sensor_distance, user.id, value.warning_msl, value.critical_msl];
   try {
     const result = value.id
       ? await db.query(`update public.canal_cross_sections set survey_year = $2, title = $3, surveyed_on = $4, points = $5::jsonb,
           left_bank_msl = $6, right_bank_msl = $7, survey_water_msl = $8, sensor_mode = $9, sensor_reference_msl = $10,
-          sensor_distance = $11, updated_by = $12, updated_at = now()
-          where device_id = $1 and id = $13::bigint returning ${columns}`, [...values, value.id])
+          sensor_distance = $11, updated_by = $12, warning_msl = $13, critical_msl = $14, updated_at = now()
+          where device_id = $1 and id = $15::bigint returning ${columns}`, [...values, value.id])
       : await db.query(`insert into public.canal_cross_sections (device_id, survey_year, title, surveyed_on, points, left_bank_msl,
-          right_bank_msl, survey_water_msl, sensor_mode, sensor_reference_msl, sensor_distance, updated_by)
-          values ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12) returning ${columns}`, values);
+          right_bank_msl, survey_water_msl, sensor_mode, sensor_reference_msl, sensor_distance, updated_by, warning_msl, critical_msl)
+          values ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning ${columns}`, values);
     if (!result.rows[0]) return fail("ไม่พบรูปตัดขวางนี้แล้ว กรุณาโหลดใหม่", 404);
     return Response.json({ ok: true, section: result.rows[0] }, { status: value.id ? 200 : 201 });
   } catch (error) {
